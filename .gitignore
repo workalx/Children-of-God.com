@@ -4,3 +4,7 @@ AGENTS.md
 
 # оригінали фото для постів — завантажуються через адмінку
 new_img/
+node_modules/
+public/
+.vercel/
+.env*

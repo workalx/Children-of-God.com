@@ -1,0 +1,8 @@
+{
+  "name": "children-of-god",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": { "test": "node --test tests/*.test.js" },
+  "dependencies": { "firebase-admin": "^13.0.0", "saxes": "^6.0.0" }
+}

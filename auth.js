@@ -3,7 +3,8 @@
    ══════════════════════════════════════ */
 
 // Налаштування проєкту Firebase. Це не секрет: доступ обмежують правила на боці Firebase
-const FIREBASE_CONFIG = {
+const previewFirebase = document.getElementById('preview-firebase');
+const FIREBASE_CONFIG = previewFirebase ? JSON.parse(previewFirebase.textContent) : {
   apiKey: 'AIzaSyB3S_jnFabrt8rvRo__VufwVXN3DxVCIaA',
   authDomain: 'children-of-god-97184.firebaseapp.com',
   projectId: 'children-of-god-97184',
@@ -55,7 +56,8 @@ const Auth = (function () {
   }
 
   // SDK вантажиться у фоні й не затримує показ сторінки
-  const ready = Promise.all([import(FIREBASE_SDK + 'app.js'), import(FIREBASE_SDK + 'auth.js')]).then(([appMod, mod]) => {
+  const ready = !FIREBASE_CONFIG ? Promise.reject(new Error('Firebase preview is not configured')) :
+    Promise.all([import(FIREBASE_SDK + 'app.js'), import(FIREBASE_SDK + 'auth.js')]).then(([appMod, mod]) => {
     const app  = appMod.initializeApp(FIREBASE_CONFIG);
     const auth = mod.getAuth(app);
     if (EMULATOR) mod.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
@@ -116,6 +118,10 @@ const Auth = (function () {
   }
 
   return {
+    async getIdToken() {
+      const { auth } = await ready;
+      return auth.currentUser?.getIdToken();
+    },
     user: () => current,
     // застосунок Firebase — для db.js
     app: () => ready.then(fb => fb.app),

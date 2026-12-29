@@ -8,7 +8,7 @@
   // Користувачі, коментарі й лайки приходять із Firestore (Db.adminData); це вигляд «ще не завантажено»
   const NO_DATA = { users: [], comments: [], likes: {}, likesTotal: 0, likeTimes: [], stats: {}, blocked: [] };
   // сторінка консолі Firebase, де акаунт можна видалити остаточно
-  const FB_USERS_URL = 'https://console.firebase.google.com/project/' + FIREBASE_CONFIG.projectId + '/authentication/users';
+  const FB_USERS_URL = 'https://console.firebase.google.com/project/' + FIREBASE_CONFIG?.projectId + '/authentication/users';
 
   /* ── GitHub — спільне сховище постів ──
      Пости лежать у posts.json в репозиторії (медіа — у media/), тому їх бачать усі
@@ -32,6 +32,7 @@
   const b64dec = s => decodeURIComponent(escape(atob(s.replace(/\s/g, ''))));
 
   async function gh(method, path, body, token = getToken()) {
+    if (previewFirebase && method !== 'GET') throw new Error('Публікація постів недоступна у Vercel Preview');
     const res = await fetch(GH_API + path, {
       method,
       cache: 'no-store',
@@ -817,6 +818,107 @@
       </div>`;
   }
 
+  const youtubeCopy = {
+    uk: {
+      label: 'URL або Channel ID каналу YouTube', save: 'Зберегти канал', sync: 'Синхронізувати YouTube',
+      saved: 'Канал збережено.', synced: n => `Додано відео: ${n}.`,
+      noChannel: 'Спочатку збережіть канал.', inProgress: 'Синхронізація вже триває.',
+      superseded: 'Канал змінився. Запустіть синхронізацію ще раз.',
+      invalidChannel: 'Вкажіть дійсний Channel ID або URL каналу YouTube.',
+      channelKeyRequired: 'Для цього URL потрібен ключ YouTube Data API. Ви можете вказати Channel ID.',
+      channelNotFound: 'Канал не знайдено.', channelLookupFailed: 'Не вдалося перевірити URL каналу.',
+      syncFailed: 'Не вдалося прочитати RSS YouTube. Архів збережено.',
+      error: 'Не вдалося виконати запит до сервера YouTube-галереї.',
+    },
+    en: {
+      label: 'YouTube channel URL or Channel ID', save: 'Save channel', sync: 'Sync YouTube',
+      saved: 'Channel saved.', synced: n => `Videos added: ${n}.`,
+      noChannel: 'Save a channel first.', inProgress: 'A sync is already running.',
+      superseded: 'The channel changed. Start the sync again.',
+      invalidChannel: 'Enter a valid Channel ID or YouTube channel URL.',
+      channelKeyRequired: 'This URL requires a YouTube Data API key. You can enter a Channel ID.',
+      channelNotFound: 'Channel not found.', channelLookupFailed: 'Could not look up the channel URL.',
+      syncFailed: 'Could not read the YouTube RSS feed. The archive is intact.',
+      error: 'The YouTube gallery request failed.',
+    },
+    ru: {
+      label: 'URL или Channel ID канала YouTube', save: 'Сохранить канал', sync: 'Синхронизировать YouTube',
+      saved: 'Канал сохранён.', synced: n => `Добавлено видео: ${n}.`,
+      noChannel: 'Сначала сохраните канал.', inProgress: 'Синхронизация уже выполняется.',
+      superseded: 'Канал изменился. Запустите синхронизацию ещё раз.',
+      invalidChannel: 'Укажите действительный Channel ID или URL канала YouTube.',
+      channelKeyRequired: 'Для этого URL нужен ключ YouTube Data API. Можно указать Channel ID.',
+      channelNotFound: 'Канал не найден.', channelLookupFailed: 'Не удалось проверить URL канала.',
+      syncFailed: 'Не удалось прочитать RSS YouTube. Архив сохранён.',
+      error: 'Не удалось выполнить запрос к серверу YouTube-галереи.',
+    },
+  };
+
+  async function youtubeRequest(body) {
+    const token = await Auth.getIdToken();
+    if (!token) throw new Error('unauthorized');
+    const response = await fetch('/api/youtube-gallery?mode=admin', {
+      method: body ? 'POST' : 'GET',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    return result;
+  }
+
+  function YoutubeSettings() {
+    const { lang } = window.useApp();
+    const copy = youtubeCopy[lang] || youtubeCopy.en;
+    const [channel, setChannel] = useState('');
+    const [savedChannel, setSavedChannel] = useState('');
+    const [busy, setBusy] = useState(true);
+    const [message, setMessage] = useState(null);
+
+    useEffect(() => {
+      let active = true;
+      youtubeRequest().then(result => {
+        if (!active) return;
+        setChannel(result.channelId);
+        setSavedChannel(result.channelId);
+      })
+        .catch(() => { if (active) setMessage({ code: 'error' }); })
+        .finally(() => { if (active) setBusy(false); });
+      return () => { active = false; };
+    }, []);
+
+    async function submit(action) {
+      setBusy(true);
+      setMessage(null);
+      try {
+        const result = await youtubeRequest({ action, channel });
+        if (action === 'save') {
+          setChannel(result.channelId);
+          setSavedChannel(result.channelId);
+        }
+        setMessage({ code: action === 'save' ? 'saved' : result.status, added: result.added });
+      } catch (error) {
+        setMessage({ code: error.message });
+      } finally { setBusy(false); }
+    }
+
+    return html`
+      <section class="adm-youtube-settings">
+        <form onSubmit=${event => { event.preventDefault(); submit('save'); }}>
+          <label for="youtube-channel">${copy.label}</label>
+          <input id="youtube-channel" class="adm-input" value=${channel} required maxLength="512"
+                 disabled=${busy} onInput=${event => setChannel(event.target.value)}/>
+          <div class="adm-youtube-actions">
+            <button class="adm-btn adm-btn-primary" type="submit" disabled=${busy}>${copy.save}</button>
+            <button class="adm-btn adm-btn-ghost" type="button" disabled=${busy || !savedChannel || channel !== savedChannel}
+                    onClick=${() => submit('sync')}>${copy.sync}</button>
+          </div>
+          <p role="status">${message && (message.code === 'synced' ? copy.synced(message.added) :
+            typeof copy[message.code] === 'string' ? copy[message.code] : copy.error)}</p>
+        </form>
+      </section>`;
+  }
+
   /* ── AdminPanel ── */
   function AdminPanel({ onLogout }) {
     const [posts,      setPosts]      = useState(getPosts);
@@ -918,6 +1020,7 @@
         icon: html`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>` },
       { id: 'comments', label: 'Коментарі', count: data.comments.length,
         icon: html`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>` },
+      { id: 'youtube', label: 'YouTube', icon: '▶' },
     ];
 
     return html`
@@ -997,6 +1100,7 @@
 
           <div class="adm-content">
             ${tab === 'dashboard' && html`<${Dashboard} posts=${posts} data=${data} onTab=${goTab} tick=${tick}/>`}
+            ${tab === 'youtube' && html`<${YoutubeSettings}/>`}
             ${tab === 'posts' && html`
               <div>
                 <${GitHubConnect} connected=${connected} toast=${toast}

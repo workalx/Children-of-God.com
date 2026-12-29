@@ -65,7 +65,7 @@ window.html = htm.bind(React.createElement);
       gallery_loading: 'Завантаження фото…', gallery_photos: 'фото', gallery_view_all: '🖼 Переглянути всю галерею',
       videos_tag: 'YouTube', videos_title: 'Наші <span>Відео</span>',
       v1: 'Звичайна співаночка «Дітей Божих»', v2: 'Because He lives — Child of God', v3: 'Прославлення в торговельному центрі',
-      yt_btn: '▶ Наш канал на YouTube', yt_watch: '▶ Дивитися на YouTube',
+      yt_btn: '▶ Наш канал на YouTube', yt_watch: '▶ Переглянути на YouTube',
       videos_all: '🎬 Всі відео', videos_back: '← Про нас',
       contact_tag: "Зв'язок", contact_title: 'Зв\'яжіться з <span>Нами</span>',
       contact_desc: 'Запрошуємо на виступи, богослужіння та спільну молитву. Пишіть нам — відповімо з радістю!',

@@ -2,3 +2,10 @@
 .git
 .gitignore
 .assetsignore
+api/
+server/
+tests/
+node_modules/
+public/
+.vercel/
+.env*

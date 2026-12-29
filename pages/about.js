@@ -120,20 +120,21 @@
     { id: 'bc6AkzOF3Aw', titleKey: 'v3' },
   ];
 
-  function VideoCard({ id, title, thumb, playing, onPlay, t }) {
+  function VideoCard({ id, title, thumb, url, channelName, channelUrl, publishedAt, playing, onPlay, t, lang }) {
     return html`
       <div class="video-card">
         <div class="video-player">
           ${playing
             ? html`<iframe
                 src=${'https://www.youtube.com/embed/' + id + '?autoplay=1&rel=0'}
+                title=${title}
                 frameBorder="0"
                 allow="autoplay; encrypted-media; fullscreen"
                 allowFullScreen
                 class="video-iframe"
               />`
-            : html`<div class="video-thumb" onClick=${onPlay}>
-                <img src=${thumb} alt=${title} class="video-thumb-img" loading="lazy"/>
+            : html`<button class="video-thumb" type="button" aria-label=${title} onClick=${onPlay}>
+                <img src=${thumb} alt="" class="video-thumb-img" loading="lazy"/>
                 <div class="video-play-overlay">
                   <div class="video-play-btn">
                     <svg viewBox="0 0 24 24" width="36" height="36">
@@ -141,11 +142,17 @@
                     </svg>
                   </div>
                 </div>
-              </div>`}
+              </button>`}
         </div>
         <div class="video-info">
-          <div class="video-title">${title}</div>
-          <a class="video-yt-link" href=${'https://www.youtube.com/watch?v=' + id} target="_blank">
+          <div class="video-caption">
+            <div class="video-title">${title}</div>
+            ${channelName && html`<div class="video-meta">
+              <a href=${channelUrl} target="_blank" rel="noopener noreferrer">${channelName}</a>
+              <time dateTime=${publishedAt}>${new Date(publishedAt).toLocaleDateString(lang)}</time>
+            </div>`}
+          </div>
+          <a class="video-yt-link" href=${url || 'https://www.youtube.com/watch?v=' + id} target="_blank" rel="noopener noreferrer">
             <svg viewBox="0 0 24 24" width="15" height="15" style=${{ flexShrink: 0 }}>
               <path fill="currentColor" d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
             </svg>
@@ -155,12 +162,12 @@
       </div>`;
   }
 
-  function VideoGrid({ videos, t }) {
+  function VideoGrid({ videos, t, lang }) {
     const [playing, setPlaying] = useState(null);
     return html`
       <div class="videos-grid">
         ${videos.map(v => html`
-          <${VideoCard} key=${v.id} ...${v} t=${t} playing=${playing === v.id} onPlay=${() => setPlaying(v.id)}/>`)}
+          <${VideoCard} key=${v.id} ...${v} t=${t} lang=${lang} playing=${playing === v.id} onPlay=${() => setPlaying(v.id)}/>`)}
       </div>`;
   }
 
@@ -190,11 +197,17 @@
   function VideosPage() {
     const { t, lang, navigate } = Ctx();
     const [posts, setPosts] = useState(null);
+    const [imported, setImported] = useState([]);
 
     useEffect(() => {
       let alive = true;
       window.loadPosts().then(p => { if (alive) setPosts(p); });
-      return () => { alive = false; };
+      const controller = new AbortController();
+      fetch('/api/youtube-gallery', { signal: controller.signal })
+        .then(response => response.ok ? response.json() : null)
+        .then(data => { if (alive && Array.isArray(data?.videos)) setImported(data.videos); })
+        .catch(() => {});
+      return () => { alive = false; controller.abort(); };
     }, []);
 
     const fromPosts = (posts || []).flatMap(p => window.postMedia(p)
@@ -202,12 +215,21 @@
       .filter(m => m && m.kind === 'youtube')
       .map(m => {
         const text = p[{ uk: 'textUk', en: 'textEn', ru: 'textRu' }[lang]] || p.textUk || p.text || '';
-        return { id: m.id, thumb: m.thumb, title: (text.length > 80 ? text.slice(0, 80) + '…' : text) || p.date };
+        const postTime = Number(p.id);
+        return { id: m.id, thumb: m.thumb, title: (text.length > 80 ? text.slice(0, 80) + '…' : text) || p.date,
+          sortTime: postTime >= 1e12 && postTime < 1e14 ? postTime : 0 };
       }));
     // те саме відео показуємо один раз; закріплені зберігають власну назву
     const featured = featuredVideos(t);
-    const seen     = new Set(featured.map(v => v.id));
-    const videos   = [...fromPosts.filter(v => !seen.has(v.id) && seen.add(v.id)), ...featured];
+    const videosById = new Map(imported.map(v => [v.id, { ...v, sortTime: Date.parse(v.publishedAt) }]));
+    const seen = new Set();
+    for (const video of [...featured, ...fromPosts]) {
+      if (seen.has(video.id)) continue;
+      seen.add(video.id);
+      const rss = videosById.get(video.id);
+      videosById.set(video.id, rss ? { ...rss, title: video.title || rss.title } : video);
+    }
+    const videos = [...videosById.values()].sort((a, b) => (b.sortTime || 0) - (a.sortTime || 0));
 
     return html`
       <div class="page-section videos-section">
@@ -217,7 +239,7 @@
           <span class="section-tag">${t.videos_tag}</span>
           <h1 class="section-title" dangerouslySetInnerHTML=${{ __html: t.videos_title }}></h1>
           <div class="section-line"></div>
-          ${posts ? html`<${VideoGrid} videos=${videos} t=${t}/>` : html`<div class="page-loader">⏳</div>`}
+          ${posts || imported.length ? html`<${VideoGrid} videos=${videos} t=${t} lang=${lang}/>` : html`<div class="page-loader">⏳</div>`}
           <div class="video-cta">
             <a href="https://www.youtube.com/@child-of_God-t7o" target="_blank">${t.yt_btn}</a>
           </div>
