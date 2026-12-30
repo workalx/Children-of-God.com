@@ -10,6 +10,7 @@ for (const path of [
 if (isPreview()) {
   const config = previewFirebaseConfig(process.env.FIREBASE_PREVIEW_WEB_CONFIG);
   const html = readFileSync('index.html', 'utf8');
+  if (!html.includes('<!-- preview-firebase -->')) throw new Error('Missing Firebase preview marker');
   const json = JSON.stringify(config).replaceAll('<', '\\u003c');
   writeFileSync('public/index.html', html.replace('<!-- preview-firebase -->',
     () => '<script type="application/json" id="preview-firebase">' + json + '</script>'));
